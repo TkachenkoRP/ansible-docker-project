@@ -1,0 +1,47 @@
+services:
+  ansible-controller:
+    build:
+      context: .
+      dockerfile: Dockerfile.ansible
+    container_name: ansible-controller
+    hostname: ansible-controller
+    volumes:
+      - ./playbooks:/etc/ansible/playbooks
+      - ./roles:/etc/ansible/roles
+      - ./inventory:/etc/ansible/inventory
+    networks:
+      ansible-network:
+        ipv4_address: 172.20.0.10
+
+  web1:
+    image: ubuntu:22.04
+    container_name: web1
+    hostname: web1
+    command: tail -f /dev/null
+    networks:
+      ansible-network:
+        ipv4_address: 172.20.0.11
+    ports:
+      - "8081:80"
+    environment:
+      - DEBIAN_FRONTEND=noninteractive
+
+  web2:
+    image: ubuntu:22.04
+    container_name: web2
+    hostname: web2
+    command: tail -f /dev/null
+    networks:
+      ansible-network:
+        ipv4_address: 172.20.0.12
+    ports:
+      - "8082:80"
+    environment:
+      - DEBIAN_FRONTEND=noninteractive
+
+networks:
+  ansible-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24

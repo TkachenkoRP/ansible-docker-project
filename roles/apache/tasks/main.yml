@@ -1,0 +1,102 @@
+---
+- name: Update apt cache
+  apt:
+    update_cache: yes
+    cache_valid_time: 3600
+
+- name: Install Apache and required packages
+  apt:
+    name:
+      - apache2
+      - procps
+    state: present
+
+- name: Create Apache runtime directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: www-data
+    group: www-data
+    mode: '0755'
+  loop:
+    - /var/run/apache2
+    - /var/lock/apache2
+
+- name: Configure Apache runtime directory
+  lineinfile:
+    path: /etc/apache2/apache2.conf
+    regexp: '^DefaultRuntimeDir'
+    line: 'DefaultRuntimeDir /var/run/apache2'
+    backup: yes
+
+- name: Configure Apache
+  template:
+    src: 000-default.conf.j2
+    dest: /etc/apache2/sites-available/000-default.conf
+  notify: restart apache
+
+- name: Create custom index.html
+  copy:
+    content: |
+      <!DOCTYPE html>
+      <html>
+      <head>
+          <title>Welcome to Apache!</title>
+          <style>
+              body { font-family: Arial, sans-serif; text-align: center; padding: 50px; background-color: #f0f0f0; }
+              h1 { color: #d9534f; }
+              p { color: #5a5a5a; }
+          </style>
+      </head>
+      <body>
+          <h1>Hello from Apache!</h1>
+          <p>This server is managed by Ansible</p>
+          <p>Hostname: {{ inventory_hostname }}</p>
+          <p>Server: Apache</p>
+      </body>
+      </html>
+    dest: /var/www/html/index.html
+    owner: www-data
+    group: www-data
+    mode: '0644'
+
+- name: Ensure Apache is stopped (clean start)
+  shell: |
+    pkill apache2 2>/dev/null || true
+    sleep 2
+  args:
+    executable: /bin/bash
+
+- name: Start Apache in Docker-compatible way
+  shell: |
+    # Экспортируем переменные окружения Apache
+    export APACHE_RUN_USER=www-data
+    export APACHE_RUN_GROUP=www-data
+    export APACHE_PID_FILE=/var/run/apache2/apache2.pid
+    export APACHE_RUN_DIR=/var/run/apache2
+    export APACHE_LOCK_DIR=/var/lock/apache2
+    export APACHE_LOG_DIR=/var/log/apache2
+
+    # Запускаем Apache в фоновом режиме
+    /usr/sbin/apache2 -k start 2>/dev/null || true
+  args:
+    executable: /bin/bash
+  environment:
+    APACHE_RUN_USER: www-data
+    APACHE_RUN_GROUP: www-data
+    APACHE_PID_FILE: /var/run/apache2/apache2.pid
+    APACHE_RUN_DIR: /var/run/apache2
+    APACHE_LOCK_DIR: /var/lock/apache2
+    APACHE_LOG_DIR: /var/log/apache2
+
+- name: Wait for Apache to start
+  wait_for:
+    port: 80
+    host: 127.0.0.1
+    delay: 5
+    timeout: 30
+  register: apache_wait
+
+- name: Debug Apache status
+  debug:
+    msg: "Apache started successfully: {{ apache_wait.state == 'started' }}"

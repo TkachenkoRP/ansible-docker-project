@@ -1,0 +1,56 @@
+---
+- name: Deploy Nginx server
+  hosts: nginx
+  become: yes
+  gather_facts: yes
+  roles:
+    - nginx
+
+- name: Deploy Apache server
+  hosts: apache
+  become: yes
+  gather_facts: yes
+  roles:
+    - apache
+
+- name: Verify services are running
+  hosts: webservers
+  become: yes
+  tasks:
+    - name: Check Nginx process on web1
+      shell: pgrep nginx || echo "not running"
+      when: "'nginx' in group_names"
+      register: nginx_status
+      changed_when: false
+
+    - name: Check Apache process on web2
+      shell: pgrep apache2 || echo "not running"
+      when: "'apache' in group_names"
+      register: apache_status
+      changed_when: false
+
+- name: Test web servers connectivity
+  hosts: localhost
+  connection: local
+  tasks:
+    - name: Check Nginx on web1
+      uri:
+        url: "http://172.20.0.11"
+        status_code: 200
+        timeout: 10
+      register: nginx_check
+      ignore_errors: yes
+
+    - name: Check Apache on web2
+      uri:
+        url: "http://172.20.0.12"
+        status_code: 200
+        timeout: 10
+      register: apache_check
+      ignore_errors: yes
+
+    - name: Display connectivity results
+      debug:
+        msg:
+          - "Nginx accessible: {{ nginx_check.status == 200 if nginx_check is defined else 'Unknown' }}"
+          - "Apache accessible: {{ apache_check.status == 200 if apache_check is defined else 'Unknown' }}"
